@@ -237,6 +237,12 @@ export default defineConfig({
 })
 ```
 
+### GitHub author links
+
+Markdown entries and the Contributors list link to GitHub profiles. For ordinary Git email addresses, Logsmith asks GitHub for the author of a commit in the repository. It sends the repository and commit SHA and keeps email addresses hidden by default. Unresolved authors stay as plain text.
+
+Set `github.resolveAuthors` to `false` to skip network lookups. GitHub noreply addresses still work offline. See [repository configuration](docs/config.md) for private repositories.
+
 ### Configuration Options
 
 ```typescript
@@ -260,6 +266,7 @@ interface LogsmithConfig {
   github: {
     repo?: string
     token?: string
+    resolveAuthors?: boolean
   }
 
   // Templates and formatting

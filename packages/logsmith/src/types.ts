@@ -406,6 +406,8 @@ export interface LogsmithConfig {
     repo?: string
     /** GitHub API token for enhanced features */
     token?: string
+    /** Look up GitHub commit authors for Markdown output (default true). */
+    resolveAuthors?: boolean
   }
 
   // Templates and formatting
@@ -529,6 +531,8 @@ export type LogsmithOptions = Omit<Partial<LogsmithConfig>, 'github' | 'template
  * @see {@link GitReference} for issue/PR references
  */
 export interface CommitInfo {
+  /** Original commit SHA for exact repository lookups. */
+  fullHash?: string
   /** Short commit hash */
   hash: string
   /** Full commit message */
@@ -539,6 +543,8 @@ export interface CommitInfo {
     name: string
     /** Author's email address */
     email: string
+    /** GitHub login attributed to this commit. */
+    github?: string
   }
   /** Commit date in ISO format */
   date: string

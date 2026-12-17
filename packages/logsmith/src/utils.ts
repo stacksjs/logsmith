@@ -221,6 +221,7 @@ export function parseCommit(rawCommit: {
   const references = parseReferences(`${message}\n${body}`)
 
   return {
+    fullHash: hash,
     hash: hash.substring(0, 7), // Short hash
     message,
     author,
@@ -346,7 +347,7 @@ export function groupCommits(commits: CommitInfo[], config: LogsmithConfig): Cha
       scope: commit.scope,
       description: truncatedDescription,
       hash: commit.hash,
-      author: formatAuthorWithGitHub(commit.author.name, commit.author.email, config.hideAuthorEmail),
+      author: formatAuthorWithGitHub(commit.author.name, commit.author.email, config.hideAuthorEmail, commit.author.github),
       breaking: commit.breaking,
       references: commit.references,
     }
@@ -510,6 +511,7 @@ export function generateChangelogContent(
 ): string {
   const lines: string[] = []
   const sectionLevel = changelog.version ? '###' : '##'
+  const repoUrl = config.repo || getRepositoryUrl(config.dir) || 'https://github.com/unknown/repo'
 
   // Header with version and date
   if (changelog.version) {
@@ -544,8 +546,6 @@ export function generateChangelogContent(
     lines.push('')
 
     for (const commit of section.commits) {
-      const repoUrl = config.repo || getRepositoryUrl() || 'https://github.com/unknown/repo'
-
       // Choose format based on whether it's a breaking change
       const isBreakingSection = section.title === getLabel('breakingChanges', config.language)
       const templateFormat = commit.breaking && isBreakingSection
@@ -632,8 +632,8 @@ export function extractGitHubUsername(email: string): string | undefined {
 /**
  * Format author with optional GitHub link
  */
-export function formatAuthorWithGitHub(name: string, email: string, hideEmail: boolean): string {
-  const username = extractGitHubUsername(email)
+export function formatAuthorWithGitHub(name: string, email: string, hideEmail: boolean, login?: string): string {
+  const username = login || extractGitHubUsername(email)
 
   if (username) {
     // Author has a GitHub username - create markdown link
@@ -670,11 +670,13 @@ export function getContributors(commits: CommitInfo[], config: LogsmithConfig): 
       }
     }
 
-    // Use name as key to deduplicate by author name
-    // If we already have this author, keep the first email we encountered
-    if (!contributorMap.has(name)) {
-      const contributor = formatAuthorWithGitHub(name, email, config.hideAuthorEmail)
-      contributorMap.set(name, contributor)
+    // Different accounts can share a display name. Keep name-based
+    // deduplication for authors without a known account.
+    const login = commit.author.github || extractGitHubUsername(email)
+    const key = config.format === 'markdown' && login ? `github:${login.toLowerCase()}` : `name:${name}`
+    if (!contributorMap.has(key)) {
+      const contributor = formatAuthorWithGitHub(name, email, config.hideAuthorEmail, login)
+      contributorMap.set(key, contributor)
     }
   }
 

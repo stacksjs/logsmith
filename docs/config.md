@@ -139,10 +139,15 @@ export default defineConfig({
   // GitHub-specific settings
   github: {
     repo: 'username/repo', // GitHub repo in owner/name format
-    token: process.env.GITHUB_TOKEN, // GitHub API token for enhanced features
+    token: process.env.GITHUB_TOKEN, // Optional for public repositories
+    resolveAuthors: true,
   },
 })
 ```
+
+For Markdown releases, Logsmith links the author in each entry and in the Contributors list. It uses GitHub addresses directly and looks up one commit per other Git email address on GitHub.com. Lookups use `github.token`, `GITHUB_TOKEN`, or `GH_TOKEN` in that order. For private repositories, use a token with read access to the repository.
+
+Set `github.resolveAuthors` to `false` to work offline. Unavailable profiles and API errors leave the original names in place. The `hideAuthorEmail` option controls email visibility independently.
 
 ## Templates and Formatting
 
