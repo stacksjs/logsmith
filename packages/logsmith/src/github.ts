@@ -1,9 +1,54 @@
 import type { CommitInfo, LogsmithConfig } from './types'
+import { execFileSync } from 'node:child_process'
 import process from 'node:process'
 import { extractGitHubUsername, isReleaseCommit } from './utils'
 
 const GITHUB_LOGIN_RE = /^[a-z0-9][a-z0-9-]{0,38}$/i
 const FULL_SHA_RE = /^[a-f0-9]{40}$/i
+
+let cachedGhCliToken: string | null | undefined
+
+function resolveGhCliToken(): string | undefined {
+  if (cachedGhCliToken !== undefined)
+    return cachedGhCliToken || undefined
+  try {
+    const out = execFileSync('gh', ['auth', 'token'], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 1000,
+    }).trim()
+    cachedGhCliToken = out || null
+  }
+  catch {
+    cachedGhCliToken = null
+  }
+  return cachedGhCliToken || undefined
+}
+
+export function findRemoteShasByEmail(dir?: string): Map<string, string> {
+  const result = new Map<string, string>()
+  try {
+    const out = execFileSync('git', ['log', '--remotes', '--format=%H%x00%ae%x00', '-n', '500'], {
+      cwd: dir || process.cwd(),
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 1500,
+    })
+    if (!out)
+      return result
+    const fields = out.split('\0')
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const sha = fields[i].replace(/^\n+/, '').trim()
+      const email = fields[i + 1].trim().toLowerCase()
+      if (sha && email && FULL_SHA_RE.test(sha) && !result.has(email))
+        result.set(email, sha)
+    }
+  }
+  catch {
+    // Non-git directories or shallow clones without remote refs fall back cleanly.
+  }
+  return result
+}
 
 function candidateShas(group: CommitInfo[]): string[] {
   const nonRelease = group.filter(c => !isReleaseCommit(c.message))
@@ -31,6 +76,7 @@ export async function resolveGitHubAuthors(
   config: LogsmithConfig,
   origin?: string,
   request: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  remoteShaLookup: (dir?: string) => Map<string, string> = findRemoteShasByEmail,
 ): Promise<void> {
   if (config.format !== 'markdown' || config.github?.resolveAuthors === false)
     return
@@ -53,7 +99,10 @@ export async function resolveGitHubAuthors(
   if (groups.size === 0)
     return
 
-  const token = config.github?.token || process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+  const token = config.github?.token
+    || process.env.GITHUB_TOKEN
+    || process.env.GH_TOKEN
+    || (request === fetch ? resolveGhCliToken() : undefined)
   const headers: Record<string, string> = { 'User-Agent': 'logsmith' }
   if (token)
     headers.Authorization = `Bearer ${token}`
@@ -109,8 +158,45 @@ export async function resolveGitHubAuthors(
 
   await Promise.all(Array.from({ length: Math.min(groups.size, 4) }, worker))
 
-  // If every commit in a local release range is unpushed (404/422), check
-  // recent pushed commits on the repository once and match by exact email.
+  // If every commit in a local release range is unpushed (404/422), first check
+  // remote-tracking git history for an already-pushed commit SHA by the same
+  // email (handles contributors whose last pushed commit is >30 commits old
+  // without sending email addresses over HTTP), then fall back to recent commits.
+  if (!stopped && !signal.aborted && unresolved.size > 0) {
+    const remoteByEmail = remoteShaLookup(config.dir)
+    for (const [emailKey, group] of Array.from(unresolved.entries())) {
+      if (stopped || signal.aborted)
+        break
+      const remoteSha = remoteByEmail.get(emailKey)
+      if (!remoteSha || !FULL_SHA_RE.test(remoteSha) || candidateShas(group).includes(remoteSha))
+        continue
+      try {
+        const response = await request(`https://api.github.com/repos/${repo}/commits/${remoteSha}`, {
+          headers,
+          signal,
+          redirect: 'error',
+        })
+        if (!response.ok) {
+          if (response.status === 404 || response.status === 422)
+            continue
+          stopped = true
+          break
+        }
+        const data = await response.json() as { sha?: string, author?: { login?: string } | null }
+        const login = data.author?.login
+        if (data.sha === remoteSha && typeof login === 'string' && GITHUB_LOGIN_RE.test(login)) {
+          for (const item of group)
+            item.author.github = login
+          unresolved.delete(emailKey)
+        }
+      }
+      catch {
+        stopped = true
+        break
+      }
+    }
+  }
+
   if (!stopped && !signal.aborted && unresolved.size > 0) {
     try {
       const response = await request(`https://api.github.com/repos/${repo}/commits?per_page=30`, {

@@ -113,4 +113,29 @@ describe('GitHub author profiles', () => {
     ])
     expect(getContributors(localOnly, defaultConfig)).toEqual(['[Chris](https://github.com/chrisbbreuer)'])
   })
+
+  it('resolves unpushed local commits via remote-tracking git history even when older than 30 commits', async () => {
+    const localCommit = [commit('glenn@example.org', 'Glenn Michael Torregosa', 'feat: local feature before push', '4')]
+    const remoteSha = '9'.repeat(40)
+    const seenUrls: string[] = []
+    await resolveGitHubAuthors(
+      localCommit,
+      defaultConfig,
+      origin,
+      async (url) => {
+        seenUrls.push(url)
+        if (url.endsWith('4'.repeat(40)))
+          return new Response(null, { status: 404 })
+        if (url.endsWith(remoteSha))
+          return Response.json({ sha: remoteSha, author: { login: 'glennmichael123' } })
+        return new Response(null, { status: 500 })
+      },
+      () => new Map([['glenn@example.org', remoteSha]]),
+    )
+    expect(seenUrls).toEqual([
+      `https://api.github.com/repos/example/project/commits/${'4'.repeat(40)}`,
+      `https://api.github.com/repos/example/project/commits/${remoteSha}`,
+    ])
+    expect(getContributors(localCommit, defaultConfig)).toEqual(['[Glenn Michael Torregosa](https://github.com/glennmichael123)'])
+  })
 })
