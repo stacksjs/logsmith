@@ -2,8 +2,11 @@ import type { LogsmithConfig } from '../src/types'
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { generateChangelog } from '../src/changelog'
-import { defaultConfig } from '../src/config'
+import { defaultConfig as shippedDefaults } from '../src/config'
 import { lintMarkdown } from '../src/utils'
+
+// These tests read the checkout. Keep API requests in the GitHub resolver tests.
+const defaultConfig = { ...shippedDefaults, github: { resolveAuthors: false } }
 
 describe('markdown linting integration', () => {
   describe('end-to-end markdown linting', () => {

@@ -2,6 +2,7 @@ import type { ChangelogResult, GeneratedChangelog, LogsmithOptions } from './typ
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadLogsmithConfig } from './config'
+import { resolveGitHubAuthors } from './github'
 import {
   generateCompareUrl,
   generateFormattedChangelog,
@@ -62,6 +63,9 @@ export async function generateChangelog(options: LogsmithOptions): Promise<Chang
     logInfo(`Found ${commits.length} commits`)
   }
 
+  const repoUrl = getRepositoryUrl(dir)
+  await resolveGitHubAuthors(commits, config, repoUrl)
+
   // Group commits by type
   const sections = groupCommits(commits, config)
 
@@ -77,7 +81,6 @@ export async function generateChangelog(options: LogsmithOptions): Promise<Chang
   const contributors = getContributors(commits, config)
 
   // Get repository info for compare URLs
-  const repoUrl = getRepositoryUrl(dir)
   let compareUrl: string | undefined
 
   if (repoUrl && fromRef && toRef) {

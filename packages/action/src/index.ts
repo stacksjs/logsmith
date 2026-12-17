@@ -67,11 +67,15 @@ async function run(): Promise<void> {
       verbose,
     }
 
-    // Add GitHub configuration if token is provided
-    if (githubToken) {
+    // Always attach repository/token context when running inside GitHub Actions
+    const resolvedToken = githubToken || process.env.GITHUB_TOKEN || process.env.GH_TOKEN || undefined
+    const resolvedRepo = github.context.repo?.owner && github.context.repo?.repo
+      ? `${github.context.repo.owner}/${github.context.repo.repo}`
+      : undefined
+    if (resolvedToken || resolvedRepo) {
       options.github = {
-        token: githubToken,
-        repo: github.context.repo ? `${github.context.repo.owner}/${github.context.repo.repo}` : undefined,
+        token: resolvedToken,
+        repo: resolvedRepo,
       }
     }
 
