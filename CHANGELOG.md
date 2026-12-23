@@ -1,3 +1,22 @@
+[Compare changes](https://github.com/stacksjs/logsmith/compare/v0.2.16...v0.2.17)
+
+## 🚀 Features
+
+- **changelog**: link authors to their GitHub profile ([5c0b691](https://github.com/stacksjs/logsmith/commit/5c0b691)) _(by Chris Breuer)_
+
+## 📚 Documentation
+
+- describe author profiles ([f14ad54](https://github.com/stacksjs/logsmith/commit/f14ad54)) _(by Chris Breuer)_
+
+## 🤖 Continuous Integration
+
+- name the Pantry publish token PANTRY_TOKEN ([5a2d530](https://github.com/stacksjs/logsmith/commit/5a2d530)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/logsmith/compare/v0.2.15...v0.2.16)
 
 ## 🚀 Features
