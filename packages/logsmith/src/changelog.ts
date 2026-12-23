@@ -16,6 +16,7 @@ import {
   logInfo,
   logSuccess,
   logWarning,
+  lookupGitHubAuthors,
 } from './utils'
 
 /**
@@ -61,6 +62,9 @@ export async function generateChangelog(options: LogsmithOptions): Promise<Chang
   if (verbose) {
     logInfo(`Found ${commits.length} commits`)
   }
+
+  if (config.github?.resolveAuthors)
+    config.authors = [...(config.authors ?? []), ...await lookupGitHubAuthors(commits, config)]
 
   // Group commits by type
   const sections = groupCommits(commits, config)

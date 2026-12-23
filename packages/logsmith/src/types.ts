@@ -262,6 +262,16 @@ export interface I18nMessages {
   }
 }
 
+/** One person in the changelog, however their commits are signed. */
+export interface ChangelogAuthor {
+  /** The name to print */
+  name: string
+  /** GitHub login the name links to */
+  github?: string
+  /** Other commit author names or email addresses of the same person */
+  aliases?: string[]
+}
+
 /**
  * Main configuration interface for Logsmith changelog generation.
  * Controls all aspects of changelog creation, filtering, formatting, and output.
@@ -350,6 +360,14 @@ export interface LogsmithConfig {
   /** Hide author email addresses in output. Default: true, since a changelog is published. */
   hideAuthorEmail: boolean
 
+  /**
+   * People whose commits carry different names or addresses, and the GitHub
+   * profile each one links to. Every alias is printed as `name` and listed once.
+   *
+   * @example [{ name: 'Jane Doe', github: 'janedoe', aliases: ['jane', 'JD'] }]
+   */
+  authors?: ChangelogAuthor[]
+
   // Enhanced filtering options
   /** Commit types to exclude from the changelog */
   excludeCommitTypes: string[]
@@ -406,6 +424,12 @@ export interface LogsmithConfig {
     repo?: string
     /** GitHub API token for enhanced features */
     token?: string
+    /**
+     * Ask GitHub which account made each author's commits, so authors that
+     * `authors` does not list link to their profile too. An author GitHub cannot
+     * place, or a failed request, leaves the plain name. Default: false.
+     */
+    resolveAuthors?: boolean
   }
 
   // Templates and formatting

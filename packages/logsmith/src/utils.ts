@@ -1,4 +1,4 @@
-import type { ChangelogEntry, ChangelogSection, CommitFrequency, CommitInfo, ContributorGrowth, GeneratedChangelog, GitReference, LogsmithConfig, RepositoryStats, TypeDistribution } from './types'
+import type { ChangelogAuthor, ChangelogEntry, ChangelogSection, CommitFrequency, CommitInfo, ContributorGrowth, GeneratedChangelog, GitReference, LogsmithConfig, RepositoryStats, TypeDistribution } from './types'
 import { execSync } from 'node:child_process'
 import process from 'node:process'
 import { formatDate, getCommitTypeFormatWithTheme, getLabel } from './i18n'
@@ -346,7 +346,7 @@ export function groupCommits(commits: CommitInfo[], config: LogsmithConfig): Cha
       scope: commit.scope,
       description: truncatedDescription,
       hash: commit.hash,
-      author: formatAuthorWithGitHub(commit.author.name, commit.author.email, config.hideAuthorEmail),
+      author: formatAuthorWithGitHub(commit.author.name, commit.author.email, config.hideAuthorEmail, config.authors),
       breaking: commit.breaking,
       references: commit.references,
     }
@@ -630,55 +630,100 @@ export function extractGitHubUsername(email: string): string | undefined {
 }
 
 /**
+ * The person behind a commit author: the configured name and GitHub login when
+ * `authors` lists them, otherwise what the commit itself says.
+ */
+export function resolveAuthor(name: string, email: string, authors: ChangelogAuthor[] = []): { name: string, github?: string } {
+  const signed = [name, email].map(value => value.toLowerCase())
+  const known = authors.find(author => [author.name, ...(author.aliases ?? [])].some(alias => signed.includes(alias.toLowerCase())))
+
+  return { name: known?.name ?? name, github: known?.github ?? extractGitHubUsername(email) }
+}
+
+/**
  * Format author with optional GitHub link
  */
-export function formatAuthorWithGitHub(name: string, email: string, hideEmail: boolean): string {
-  const username = extractGitHubUsername(email)
+export function formatAuthorWithGitHub(name: string, email: string, hideEmail: boolean, authors: ChangelogAuthor[] = []): string {
+  const person = resolveAuthor(name, email, authors)
+  const displayName = hideEmail ? person.name : `${person.name} <${email}>`
 
-  if (username) {
-    // Author has a GitHub username - create markdown link
-    const displayName = hideEmail ? name : `${name} <${email}>`
-    return `[${displayName}](https://github.com/${username})`
+  return person.github ? `[${displayName}](https://github.com/${person.github})` : displayName
+}
+
+/**
+ * Ask GitHub which account made each unlisted author's commits. Best effort: a
+ * changelog is never held up or failed by it.
+ */
+export async function lookupGitHubAuthors(commits: CommitInfo[], config: LogsmithConfig, request: (url: string, init: RequestInit) => Promise<Response> = fetch): Promise<ChangelogAuthor[]> {
+  const repo = config.github?.repo ?? (config.repo ?? getRepositoryUrl(config.dir))?.match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1]
+  if (!repo)
+    return []
+
+  // The oldest commit of each address: the one most likely to be pushed already.
+  const unknown = new Map<string, CommitInfo>()
+  for (const commit of commits) {
+    if (!resolveAuthor(commit.author.name, commit.author.email, config.authors).github)
+      unknown.set(commit.author.email.toLowerCase(), commit)
   }
 
-  // No GitHub username found, return plain text
-  const plainText = hideEmail ? name : `${name} <${email}>`
-  return plainText
+  const token = config.github?.token ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN
+  const found = await Promise.all([...unknown.values()].slice(0, 50).map(async ({ hash, author }): Promise<ChangelogAuthor | undefined> => {
+    try {
+      const response = await request(`https://api.github.com/repos/${repo}/commits/${hash}`, {
+        headers: { 'Accept': 'application/vnd.github+json', 'User-Agent': 'logsmith', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        signal: AbortSignal.timeout(5000),
+      })
+      const github = response.ok ? (await response.json() as { author?: { login?: string } | null }).author?.login : undefined
+      if (!github)
+        return undefined
+
+      const listed = config.authors?.find(entry => entry.github?.toLowerCase() === github.toLowerCase())
+      return { name: listed?.name ?? author.name, github, aliases: [author.email] }
+    }
+    catch {
+      return undefined
+    }
+  }))
+
+  return found.filter(author => author !== undefined)
 }
 
 /**
  * Get contributors from commits
  */
 export function getContributors(commits: CommitInfo[], config: LogsmithConfig): string[] {
-  const contributorMap = new Map<string, string>()
+  const contributors: { name: string, github?: string, text: string }[] = []
 
   const excludeAuthors = filterList(config.excludeAuthors)
   const includeAuthors = filterList(config.includeAuthors)
 
   for (const commit of commits) {
     const { name, email } = commit.author
+    const person = resolveAuthor(name, email, config.authors)
+    const names = [name, email, person.name]
 
     // Skip excluded authors
-    if (excludeAuthors.includes(name) || excludeAuthors.includes(email)) {
+    if (names.some(value => excludeAuthors.includes(value))) {
       continue
     }
 
     // Only include specific authors if specified
-    if (includeAuthors.length > 0) {
-      if (!includeAuthors.includes(name) && !includeAuthors.includes(email)) {
-        continue
-      }
+    if (includeAuthors.length > 0 && !names.some(value => includeAuthors.includes(value))) {
+      continue
     }
 
-    // Use name as key to deduplicate by author name
-    // If we already have this author, keep the first email we encountered
-    if (!contributorMap.has(name)) {
-      const contributor = formatAuthorWithGitHub(name, email, config.hideAuthorEmail)
-      contributorMap.set(name, contributor)
-    }
+    // One entry per person: the same name, or the same GitHub account. The first
+    // address stays, unless a later one is what gives the name its profile.
+    const text = formatAuthorWithGitHub(name, email, config.hideAuthorEmail, config.authors)
+    const listed = contributors.find(entry => entry.name === person.name
+      || (person.github && entry.github?.toLowerCase() === person.github.toLowerCase()))
+    if (!listed)
+      contributors.push({ ...person, text })
+    else if (!listed.github && person.github)
+      Object.assign(listed, person, { text })
   }
 
-  return Array.from(contributorMap.values()).sort()
+  return contributors.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0).map(entry => entry.text)
 }
 
 /**
