@@ -218,6 +218,8 @@ export default defineConfig({
   // Changelog options
   hideAuthorEmail: true,
   excludeAuthors: ['dependabot[bot]', 'github-actions[bot]'],
+  // One linked name for someone who commits under several
+  authors: [{ name: 'Jane Doe', github: 'janedoe', aliases: ['jane'] }],
 
   // Templates and formatting
   templates: {

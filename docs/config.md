@@ -37,6 +37,28 @@ export default defineConfig({
 })
 ```
 
+## Author Profiles
+
+Link people to their GitHub profile, and print one name for someone who commits
+under several:
+
+```typescript
+export default defineConfig({
+  authors: [
+    // Matches the name, and every alias, against the commit's author name or email.
+    { name: 'Jane Doe', github: 'janedoe', aliases: ['jane'] },
+  ],
+  github: {
+    resolveAuthors: true, // ask GitHub about everyone else
+  },
+})
+```
+
+`resolveAuthors` makes one request per unlisted address and uses `github.token`,
+`GITHUB_TOKEN` or `GH_TOKEN` when there is one. A private repository needs a
+token. An author GitHub cannot place keeps the plain name. Commits signed with a
+GitHub noreply address link without any setup.
+
 ## Core Options
 
 ### Basic Settings
