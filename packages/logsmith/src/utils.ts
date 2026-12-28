@@ -510,6 +510,8 @@ export function generateChangelogContent(
 ): string {
   const lines: string[] = []
   const sectionLevel = changelog.version ? '###' : '##'
+  // Asked of Git once: a process for every commit line made a long changelog take minutes.
+  const repoUrl = config.repo || getRepositoryUrl(config.dir) || 'https://github.com/unknown/repo'
 
   // Header with version and date
   if (changelog.version) {
@@ -544,7 +546,6 @@ export function generateChangelogContent(
     lines.push('')
 
     for (const commit of section.commits) {
-      const repoUrl = config.repo || getRepositoryUrl() || 'https://github.com/unknown/repo'
 
       // Choose format based on whether it's a breaking change
       const isBreakingSection = section.title === getLabel('breakingChanges', config.language)
@@ -1100,6 +1101,7 @@ export function generateHtmlChangelog(
   config: LogsmithConfig,
 ): string {
   const lines: string[] = []
+  const repoUrl = config.repo || getRepositoryUrl(config.dir) || 'https://github.com/unknown/repo'
 
   // HTML document structure
   lines.push('<!DOCTYPE html>')
@@ -1153,7 +1155,6 @@ export function generateHtmlChangelog(
     lines.push(`        <ul class="commits-list">`)
 
     for (const commit of section.commits) {
-      const repoUrl = config.repo || getRepositoryUrl() || 'https://github.com/unknown/repo'
       lines.push(`          <li class="${commit.breaking ? 'breaking-change ' : ''}commit-item">`)
 
       // Scope
