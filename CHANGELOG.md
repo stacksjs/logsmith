@@ -1,3 +1,13 @@
+[Compare changes](https://github.com/stacksjs/logsmith/compare/v0.2.17...v0.2.18)
+
+## 🐛 Bug Fixes
+
+- **changelog**: look up the repository once, in the directory it was given ([33bf5fb](https://github.com/stacksjs/logsmith/commit/33bf5fb)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/stacksjs/logsmith/compare/v0.2.16...v0.2.17)
 
 ## 🚀 Features
