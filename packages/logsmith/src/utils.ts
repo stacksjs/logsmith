@@ -35,6 +35,8 @@ export function execGit(command: string, cwd?: string): string {
       cwd: cwd || process.cwd(),
       encoding: 'utf-8',
       stdio: 'pipe',
+      // The default of 1 MB fails on a long history, which read as no commits.
+      maxBuffer: Number.POSITIVE_INFINITY,
     }).trim()
   }
   catch (error) {
